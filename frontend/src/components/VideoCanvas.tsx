@@ -46,9 +46,22 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    if (visuals.backgroundType === 'gradient' && visuals.gradientSecondaryColor) {
+    const secondaryColor = visuals.gradientSecondaryColor || '#E2E8F0';
+    if (visuals.backgroundType === 'radial') {
+      const grad = ctx.createRadialGradient(
+        width / 2,
+        height / 2,
+        0,
+        width / 2,
+        height / 2,
+        Math.hypot(width, height) / 2
+      );
+      grad.addColorStop(0, visuals.backgroundColor || '#FFFFFF');
+      grad.addColorStop(1, secondaryColor);
+      ctx.fillStyle = grad;
+    } else if (visuals.backgroundType === 'gradient' && visuals.gradientSecondaryColor) {
       const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, visuals.backgroundColor);
+      grad.addColorStop(0, visuals.backgroundColor || '#FFFFFF');
       grad.addColorStop(1, visuals.gradientSecondaryColor);
       ctx.fillStyle = grad;
     } else {
@@ -109,7 +122,10 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
       ctx.restore();
     }
 
-    const captionFontSize = Math.round(width * (visuals.aspectRatio === '9:16' ? 0.075 : 0.065));
+    const fontScale = (visuals.fontSize && visuals.fontSize > 0 ? visuals.fontSize : 48) / 48;
+    const captionFontSize = Math.round(
+      width * (visuals.aspectRatio === '9:16' ? 0.075 : 0.065) * fontScale
+    );
     const lineHeight = captionFontSize * 1.35;
     const maxLineWidth = width - padX * 2;
 
@@ -299,7 +315,7 @@ export const VideoCanvas: React.FC<VideoCanvasProps> = ({
               if (hStyle === 'underline') {
                 const lineH = Math.max(3, Math.round(captionFontSize * 0.09));
                 const lineY = y + captionFontSize * 0.55;
-                ctx.fillStyle = visuals.activeWordColor || '#06B6D4';
+                ctx.fillStyle = item.token.color || visuals.activeWordColor || '#06B6D4';
                 ctx.beginPath();
                 ctx.roundRect(lineX, lineY, wordW, lineH, lineH / 2);
                 ctx.fill();

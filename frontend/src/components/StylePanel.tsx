@@ -247,6 +247,32 @@ export const StylePanel: React.FC<StylePanelProps> = ({
             <option value="sans-serif">System Sans-Serif</option>
           </select>
         </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] text-slate-400">
+              Caption Size ({Math.round(((visuals.fontSize || 48) / 48) * 100)}%)
+            </span>
+            {(visuals.fontSize || 48) !== 48 && (
+              <button
+                type="button"
+                onClick={() => updateVisual('fontSize', 48)}
+                className="text-[10px] text-cyan-400 hover:text-cyan-300"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <input
+            type="range"
+            min={32}
+            max={80}
+            step={2}
+            value={visuals.fontSize || 48}
+            onChange={(e) => updateVisual('fontSize', Number(e.target.value))}
+            className="w-full accent-cyan-500 cursor-pointer"
+          />
+        </div>
       </div>
 
       {/* 4. Progress Bar & Visualizer Style */}
@@ -288,29 +314,95 @@ export const StylePanel: React.FC<StylePanelProps> = ({
         </div>
       </div>
 
-      {/* 5. Background Color */}
+      {/* 5. Background Color & Gradients */}
       <div className="space-y-3 pt-3 border-t border-slate-800">
         <label className="block text-slate-400 font-semibold">Canvas Background</label>
-        <div className="flex items-center space-x-3">
-          <input
-            type="color"
-            value={visuals.backgroundColor}
-            onChange={(e) => updateVisual('backgroundColor', e.target.value)}
-            className="w-8 h-8 rounded border-none cursor-pointer bg-transparent"
-          />
-          <span className="font-mono text-xs">{visuals.backgroundColor}</span>
-          <div className="flex space-x-1 ml-auto">
-            {['#FFFFFF', '#0F172A', '#1E293B', '#F8FAFC', '#FEF3C7'].map((c) => (
-              <button
-                key={c}
-                onClick={() => updateVisual('backgroundColor', c)}
-                className="w-5 h-5 rounded-full border border-slate-700"
-                style={{ backgroundColor: c }}
-                title={c}
-              />
-            ))}
+
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { id: 'solid', label: 'Solid' },
+            { id: 'gradient', label: 'Linear' },
+            { id: 'radial', label: 'Radial' },
+          ].map((bg) => (
+            <button
+              key={bg.id}
+              type="button"
+              onClick={() => {
+                const nextType = bg.id as VisualSettings['backgroundType'];
+                if (nextType !== 'solid' && !visuals.gradientSecondaryColor) {
+                  onVisualsChange({
+                    ...visuals,
+                    backgroundType: nextType,
+                    gradientSecondaryColor: '#E2E8F0',
+                  });
+                } else {
+                  updateVisual('backgroundType', nextType);
+                }
+              }}
+              className={`py-1.5 px-2 rounded-lg border text-center text-[11px] transition-all ${
+                (visuals.backgroundType || 'solid') === bg.id
+                  ? 'bg-cyan-500/10 border-cyan-500 text-cyan-400 font-bold'
+                  : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+              }`}
+            >
+              {bg.label}
+            </button>
+          ))}
+        </div>
+
+        <div>
+          <span className="text-[11px] text-slate-400 mb-1 block">
+            {visuals.backgroundType && visuals.backgroundType !== 'solid' ? 'Primary Color' : 'Color'}
+          </span>
+          <div className="flex items-center space-x-3">
+            <input
+              type="color"
+              value={visuals.backgroundColor}
+              onChange={(e) => updateVisual('backgroundColor', e.target.value)}
+              className="w-8 h-8 rounded border-none cursor-pointer bg-transparent"
+            />
+            <span className="font-mono text-xs">{visuals.backgroundColor}</span>
+            <div className="flex space-x-1 ml-auto">
+              {['#FFFFFF', '#0F172A', '#1E293B', '#F8FAFC', '#FEF3C7'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => updateVisual('backgroundColor', c)}
+                  className="w-5 h-5 rounded-full border border-slate-700"
+                  style={{ backgroundColor: c }}
+                  title={c}
+                />
+              ))}
+            </div>
           </div>
         </div>
+
+        {visuals.backgroundType && visuals.backgroundType !== 'solid' && (
+          <div>
+            <span className="text-[11px] text-slate-400 mb-1 block">Secondary Color</span>
+            <div className="flex items-center space-x-3">
+              <input
+                type="color"
+                value={visuals.gradientSecondaryColor || '#E2E8F0'}
+                onChange={(e) => updateVisual('gradientSecondaryColor', e.target.value)}
+                className="w-8 h-8 rounded border-none cursor-pointer bg-transparent"
+              />
+              <span className="font-mono text-xs">{visuals.gradientSecondaryColor || '#E2E8F0'}</span>
+              <div className="flex space-x-1 ml-auto">
+                {['#E2E8F0', '#334155', '#06B6D4', '#F59E0B', '#1E1B4B'].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => updateVisual('gradientSecondaryColor', c)}
+                    className="w-5 h-5 rounded-full border border-slate-700"
+                    style={{ backgroundColor: c }}
+                    title={c}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 6. CTA Badge (Bottom-Right) */}

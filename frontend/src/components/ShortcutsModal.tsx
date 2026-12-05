@@ -18,6 +18,8 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ isOpen, onClose 
     { key: 'K', desc: 'Toggle pause / play' },
     { key: '[', desc: 'Set Clip Start (In-point) to playhead' },
     { key: ']', desc: 'Set Clip End (Out-point) to playhead' },
+    { key: '?', desc: 'Toggle this shortcuts modal' },
+    { key: 'Esc', desc: 'Close active dialog' },
   ];
 
   return (

@@ -90,24 +90,28 @@ def test_full_render_pipeline(tmp_path):
     # 5. Verify the generated MP4 file with ffprobe
     exports_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "exports"))
     exported_file = os.path.join(exports_dir, os.path.basename(download_url))
-    assert os.path.exists(exported_file)
-    assert os.path.getsize(exported_file) > 10000
+    try:
+        assert os.path.exists(exported_file)
+        assert os.path.getsize(exported_file) > 10000
 
-    probe_cmd = [
-        "ffprobe", "-v", "error",
-        "-show_entries", "stream=width,height,codec_name",
-        "-of", "json",
-        exported_file
-    ]
-    probe_res = subprocess.run(probe_cmd, stdout=subprocess.PIPE, text=True, check=True)
-    import json
-    probe_data = json.loads(probe_res.stdout)
-    streams = probe_data.get("streams", [])
-    video_stream = next((s for s in streams if s.get("width") is not None), None)
-    assert video_stream is not None
-    assert video_stream["width"] == 1080
-    assert video_stream["height"] == 1920
-    print("E2E Render test passed: 1080x1920 9:16 vertical video rendered successfully!")
+        probe_cmd = [
+            "ffprobe", "-v", "error",
+            "-show_entries", "stream=width,height,codec_name",
+            "-of", "json",
+            exported_file
+        ]
+        probe_res = subprocess.run(probe_cmd, stdout=subprocess.PIPE, text=True, check=True)
+        import json
+        probe_data = json.loads(probe_res.stdout)
+        streams = probe_data.get("streams", [])
+        video_stream = next((s for s in streams if s.get("width") is not None), None)
+        assert video_stream is not None
+        assert video_stream["width"] == 1080
+        assert video_stream["height"] == 1920
+        print("E2E Render test passed: 1080x1920 9:16 vertical video rendered successfully!")
+    finally:
+        if os.path.exists(exported_file):
+            os.remove(exported_file)
 
 if __name__ == "__main__":
     import tempfile

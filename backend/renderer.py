@@ -3,25 +3,63 @@ import subprocess
 import math
 import uuid
 from typing import Dict, Any, Callable, Optional, List, Tuple
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from .audio_utils import resolve_media_path
 
-def get_system_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+def _font_candidates(font_family: Optional[str], bold: bool) -> List[Tuple[str, int]]:
+    family = (font_family or "").strip().lower()
+    user_fonts_dir = os.path.expanduser("~/Library/Fonts")
+
+    def user_matches(prefix: str) -> List[Tuple[str, int]]:
+        try:
+            entries = sorted(os.listdir(user_fonts_dir))
+        except OSError:
+            return []
+        weight_tag = "bold" if bold else "regular"
+        hits = []
+        for fname in entries:
+            low = fname.lower()
+            if low.startswith(prefix) and low.endswith((".ttf", ".otf")):
+                score = 0 if weight_tag in low else 1
+                hits.append((score, os.path.join(user_fonts_dir, fname)))
+        hits.sort()
+        return [(path, 0) for _, path in hits]
+
+    if family == "inter":
+        return user_matches("inter") + [
+            ("/System/Library/Fonts/HelveticaNeue.ttc", 1 if bold else 0),
+            ("/System/Library/Fonts/Helvetica.ttc", 1 if bold else 0),
+        ]
+    if family == "montserrat":
+        return user_matches("montserrat") + [
+            ("/System/Library/Fonts/Avenir Next.ttc", 8 if bold else 5),
+            ("/System/Library/Fonts/Supplemental/Futura.ttc", 2 if bold else 0),
+        ]
+    if family == "poppins":
+        rounded = [("/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf", 0)] if bold else []
+        return user_matches("poppins") + rounded + [
+            ("/System/Library/Fonts/Avenir.ttc", 4 if bold else 8),
+            ("/System/Library/Fonts/SFCompactRounded.ttf", 0),
+        ]
+    return []
+
+
+def get_system_font(size: int, bold: bool = False, font_family: Optional[str] = None) -> ImageFont.FreeTypeFont:
     """Find and return an appropriate TrueType font on macOS or fallback."""
-    candidate_paths = [
-        "/System/Library/Fonts/Helvetica.ttc",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial.ttf",
+    fallback_candidates: List[Tuple[str, int]] = [
+        ("/System/Library/Fonts/Helvetica.ttc", 1 if bold else 0),
+        ("/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Supplemental/Arial.ttf", 0),
+        ("/System/Library/Fonts/Supplemental/Arial.ttf", 0),
+        ("/Library/Fonts/Arial.ttf", 0),
     ]
-    for p in candidate_paths:
-        if os.path.exists(p):
+    for path, index in _font_candidates(font_family, bold) + fallback_candidates:
+        if os.path.exists(path):
             try:
-                # index 1 or 0 for TTC collections
-                return ImageFont.truetype(p, size=size, index=1 if bold and p.endswith(".ttc") else 0)
+                return ImageFont.truetype(path, size=size, index=index)
             except Exception:
                 try:
-                    return ImageFont.truetype(p, size=size)
+                    return ImageFont.truetype(path, size=size)
                 except Exception:
                     continue
     return ImageFont.load_default()
@@ -164,6 +202,36 @@ def get_dimensions(aspect_ratio: str) -> Tuple[int, int]:
     else:
         return 1080, 1080
 
+def _create_background_image(width: int, height: int, visuals: Dict[str, Any]) -> Image.Image:
+    """Create solid, vertical linear gradient, or radial gradient RGBA background."""
+    bg_color = hex_to_rgb(visuals.get("backgroundColor", "#FFFFFF"), (255, 255, 255))
+    bg_type = visuals.get("backgroundType", "solid")
+    secondary_hex = visuals.get("gradientSecondaryColor")
+
+    if bg_type == "radial":
+        sec_color = hex_to_rgb(secondary_hex or "#E2E8F0", (226, 232, 240))
+        yy, xx = np.ogrid[:height, :width]
+        max_r = max(1.0, math.hypot(width, height) / 2.0)
+        t = np.clip(np.sqrt((xx - width / 2.0) ** 2 + (yy - height / 2.0) ** 2) / max_r, 0.0, 1.0)[..., None]
+        c1 = np.array(bg_color, dtype=np.float32)
+        c2 = np.array(sec_color, dtype=np.float32)
+        rgb = np.clip(c1 * (1.0 - t) + c2 * t + 0.5, 0, 255).astype(np.uint8)
+        alpha = np.full((height, width, 1), 255, dtype=np.uint8)
+        return Image.fromarray(np.concatenate([rgb, alpha], axis=2), mode="RGBA")
+
+    if bg_type == "gradient" and secondary_hex:
+        sec_color = hex_to_rgb(secondary_hex, bg_color)
+        t = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
+        c1 = np.array(bg_color, dtype=np.float32)
+        c2 = np.array(sec_color, dtype=np.float32)
+        col = np.clip(c1 * (1.0 - t) + c2 * t + 0.5, 0, 255).astype(np.uint8)
+        rgb = np.broadcast_to(col, (height, width, 3)).copy()
+        alpha = np.full((height, width, 1), 255, dtype=np.uint8)
+        return Image.fromarray(np.concatenate([rgb, alpha], axis=2), mode="RGBA")
+
+    return Image.new("RGBA", (width, height), bg_color + (255,))
+
+
 def create_base_layer(
     width: int,
     height: int,
@@ -174,8 +242,7 @@ def create_base_layer(
     Pre-renders static elements (background + header + logo).
     Returns (base_image, (pad_x, top_y, logo_size, bottom_y)).
     """
-    bg_color = hex_to_rgb(visuals.get("backgroundColor", "#FFFFFF"), (255, 255, 255))
-    base = Image.new("RGBA", (width, height), bg_color + (255,))
+    base = _create_background_image(width, height, visuals)
     draw = ImageDraw.Draw(base)
 
     pad_x = int(width * 0.08)
@@ -187,12 +254,13 @@ def create_base_layer(
     subtitle_text = visuals.get("episodeTitle", "Episode Title")
     title_color = hex_to_rgb(visuals.get("podcastTitleColor", "#111111"), (17, 17, 17))
     subtitle_color = hex_to_rgb(visuals.get("episodeTitleColor", "#666666"), (102, 102, 102))
+    font_family = visuals.get("fontFamily", "Inter")
 
     title_size = int(width * 0.048)
     subtitle_size = int(width * 0.038)
 
-    title_font = get_system_font(title_size, bold=True)
-    subtitle_font = get_system_font(subtitle_size, bold=False)
+    title_font = get_system_font(title_size, bold=True, font_family=font_family)
+    subtitle_font = get_system_font(subtitle_size, bold=False, font_family=font_family)
 
     draw.text((pad_x, top_y), title_text, fill=title_color + (255,), font=title_font)
     draw.text((pad_x, top_y + int(title_size * 1.3)), subtitle_text, fill=subtitle_color + (255,), font=subtitle_font)
@@ -222,6 +290,25 @@ def create_base_layer(
         draw.rounded_rectangle((logo_x, logo_y, logo_x + logo_size, logo_y + logo_size), radius=radius, fill=(226, 232, 240, 255))
 
     return base, (pad_x, top_y, logo_size, bottom_y)
+
+_CAN_USE_VIDEOTOOLBOX: Optional[bool] = None
+
+def can_use_videotoolbox() -> bool:
+    """Probe if h264_videotoolbox can allocate hardware frame pools in current environment."""
+    global _CAN_USE_VIDEOTOOLBOX
+    if _CAN_USE_VIDEOTOOLBOX is not None:
+        return _CAN_USE_VIDEOTOOLBOX
+    try:
+        probe = subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=30", "-c:v", "h264_videotoolbox", "-vframes", "1", "-f", "null", "-"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2
+        )
+        _CAN_USE_VIDEOTOOLBOX = (probe.returncode == 0)
+    except Exception:
+        _CAN_USE_VIDEOTOOLBOX = False
+    return _CAN_USE_VIDEOTOOLBOX
 
 def render_video(
     project_data: Dict[str, Any],
@@ -257,9 +344,13 @@ def render_video(
     # 2. Prepare Subtitle Segments
     segments = project_data.get("caption_segments", [])
     overlays = project_data.get("overlays", []) or []
-    caption_font_size = int(width * (0.075 if aspect_ratio == "9:16" else 0.065))
+    font_family = visuals.get("fontFamily", "Inter")
+    raw_font_size = visuals.get("fontSize")
+    font_scale = (float(raw_font_size) if raw_font_size and float(raw_font_size) > 0 else 48.0) / 48.0
+    caption_font_size = round(width * (0.075 if aspect_ratio == "9:16" else 0.065) * font_scale)
     line_height = int(caption_font_size * 1.35)
-    font_bold = get_system_font(caption_font_size, bold=True)
+    font_bold = get_system_font(caption_font_size, bold=True, font_family=font_family)
+    font_hormozi = get_system_font(round(caption_font_size * 1.4), bold=True, font_family=font_family)
 
     image_urls: List[str] = []
     for overlay in overlays:
@@ -275,16 +366,20 @@ def render_video(
     inactive_word_color = hex_to_rgb(visuals.get("inactiveWordColor", "#111111"), (17, 17, 17))
     highlight_style = visuals.get("highlightStyle", "color")
     highlight_bg_color = hex_to_rgb(visuals.get("highlightBgColor", "#06B6D4"), (6, 182, 212))
-    font_pop = get_system_font(int(caption_font_size * 1.15), bold=True)
+    font_pop = get_system_font(int(caption_font_size * 1.15), bold=True, font_family=font_family)
     vis_color = hex_to_rgb(visuals.get("visualizerColor", "#111111"), (17, 17, 17))
     cta_bg = hex_to_rgb(visuals.get("ctaBgColor", "#222222"), (34, 34, 34))
     cta_text_color = hex_to_rgb(visuals.get("ctaTextColor", "#F5A623"), (245, 166, 35))
     cta_text = visuals.get("ctaText", "Acast")
-    cta_font = get_system_font(int(width * 0.042), bold=True)
+    cta_font = get_system_font(int(width * 0.042), bold=True, font_family=font_family)
 
-    # 3. Setup FFmpeg Process with Hardware Acceleration
-    # Try h264_videotoolbox first, fallback to libx264
+    # 3. Setup FFmpeg Process (Hardware VideoToolbox with fast libx264 fallback)
     total_frames = int(duration * fps)
+
+    if can_use_videotoolbox():
+        vcodec_args = ["-c:v", "h264_videotoolbox", "-b:v", "8000k"]
+    else:
+        vcodec_args = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
 
     ffmpeg_cmd = [
         "ffmpeg", "-y",
@@ -297,8 +392,7 @@ def render_video(
         "-ss", str(clip_start),
         "-t", str(duration),
         "-i", audio_path,
-        "-c:v", "h264_videotoolbox",
-        "-b:v", "8000k",
+        *vcodec_args,
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-b:a", "192k",
@@ -306,12 +400,7 @@ def render_video(
         output_path
     ]
 
-    try:
-        proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    except Exception:
-        # Fallback to libx264
-        ffmpeg_cmd[ffmpeg_cmd.index("h264_videotoolbox")] = "libx264"
-        proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     max_line_width = width - pad_x * 2
 
@@ -359,15 +448,14 @@ def render_video(
                 if active_w:
                     word_str = active_w.get("word", "").upper()
                     w_color = hex_to_rgb(active_w.get("color"), active_word_color)
-                    h_font = get_system_font(int(caption_font_size * 1.4), bold=True)
-                    bbox = draw.textbbox((0, 0), word_str, font=h_font)
+                    bbox = draw.textbbox((0, 0), word_str, font=font_hormozi)
                     text_w = bbox[2] - bbox[0]
                     text_h = bbox[3] - bbox[1]
                     draw.text(
                         (width // 2 - text_w // 2, height // 2 - text_h // 2),
                         word_str,
                         fill=w_color + (255,),
-                        font=h_font
+                        font=font_hormozi
                     )
             else:
                 items: List[Dict[str, Any]] = []

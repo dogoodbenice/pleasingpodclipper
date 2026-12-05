@@ -246,13 +246,35 @@ export const App: React.FC = () => {
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isShortcutsOpen) {
+          setIsShortcutsOpen(false);
+          return;
+        }
+        if (isDraftsModalOpen) {
+          setIsDraftsModalOpen(false);
+          return;
+        }
+        if (isExportModalOpen) {
+          setIsExportModalOpen(false);
+          return;
+        }
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setIsShortcutsOpen((prev) => !prev);
         return;
       }
 
@@ -297,7 +319,17 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentTime, currentProject.audio_duration, currentProject.clip_range, isPlaying, handleUndo, handleRedo]);
+  }, [
+    currentTime,
+    currentProject.audio_duration,
+    currentProject.clip_range,
+    isPlaying,
+    isShortcutsOpen,
+    isDraftsModalOpen,
+    isExportModalOpen,
+    handleUndo,
+    handleRedo,
+  ]);
 
   // Upload handler
   const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

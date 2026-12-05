@@ -1,7 +1,13 @@
 import os
 import subprocess
 from PIL import Image
-from backend.renderer import render_video, is_renderable_token, is_wave_token
+from backend.renderer import (
+    render_video,
+    is_renderable_token,
+    is_wave_token,
+    create_base_layer,
+    get_system_font,
+)
 
 def test_empty_tokens_are_skipped():
     assert is_renderable_token({"word": ""}) is False
@@ -10,6 +16,28 @@ def test_empty_tokens_are_skipped():
     assert is_renderable_token({"type": "image", "imageUrl": "/media/a.png"}) is True
     assert is_wave_token({"word": "YEAH", "effect": "wave"}) is True
     assert is_wave_token({"type": "image", "imageUrl": "x", "effect": "wave"}) is False
+
+def test_background_gradients_and_fonts():
+    for bg_type in ("solid", "gradient", "radial"):
+        base, _ = create_base_layer(
+            120,
+            120,
+            {
+                "backgroundType": bg_type,
+                "backgroundColor": "#112233",
+                "gradientSecondaryColor": "#AABBCC",
+                "fontFamily": "Montserrat",
+            },
+            logo_path=None,
+        )
+        assert base.size == (120, 120)
+        if bg_type == "gradient":
+            assert base.getpixel((60, 0))[:3] != base.getpixel((60, 119))[:3]
+        elif bg_type == "radial":
+            assert base.getpixel((60, 60))[:3] != base.getpixel((0, 0))[:3]
+
+    for fam in ("Inter", "Montserrat", "Poppins", "sans-serif"):
+        assert get_system_font(32, bold=True, font_family=fam) is not None
 
 def test_video_render(tmp_path):
     # 1. Create 3s sine audio
@@ -88,5 +116,7 @@ def test_video_render(tmp_path):
 if __name__ == "__main__":
     import tempfile
     from pathlib import Path
+    test_empty_tokens_are_skipped()
+    test_background_gradients_and_fonts()
     with tempfile.TemporaryDirectory() as td:
         test_video_render(Path(td))

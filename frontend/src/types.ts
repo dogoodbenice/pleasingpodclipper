@@ -31,7 +31,7 @@ export interface OverlayAsset {
 
 export interface VisualSettings {
   aspectRatio: '1:1' | '9:16' | '16:9';
-  backgroundType: 'solid' | 'gradient';
+  backgroundType: 'solid' | 'gradient' | 'radial';
   backgroundColor: string;
   gradientSecondaryColor?: string;
   podcastTitle: string;
