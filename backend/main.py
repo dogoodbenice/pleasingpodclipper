@@ -5,20 +5,33 @@ from typing import Optional, Dict, Any, List
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
 from .audio_utils import get_audio_metadata, generate_waveform_peaks, extract_audio_slice, resolve_media_path
 from .transcription import transcribe_audio_slice
 from .storage import list_projects, get_project, save_project, delete_project, duplicate_project
+from .thumbnail_generator import (
+    DEFAULT_CONFIG as DEFAULT_THUMBNAIL_CONFIG,
+    DEFAULT_SIZES as DEFAULT_THUMBNAIL_SIZES,
+    deep_merge as deep_merge_thumbnail_config,
+    generate_thumbnails,
+    load_preset as load_thumbnail_preset,
+    render_thumbnail,
+)
 
 # Directory setup
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 MEDIA_DIR = os.path.join(BASE_DIR, "data", "media")
 EXPORTS_DIR = os.path.join(BASE_DIR, "data", "exports")
+THUMBNAILS_EXPORTS_DIR = os.path.join(EXPORTS_DIR, "thumbnails")
+PRESETS_DIR = os.path.join(BASE_DIR, "presets")
 FRONTEND_DIST = os.path.join(BASE_DIR, "frontend", "dist")
 
 os.makedirs(MEDIA_DIR, exist_ok=True)
 os.makedirs(EXPORTS_DIR, exist_ok=True)
+os.makedirs(THUMBNAILS_EXPORTS_DIR, exist_ok=True)
+os.makedirs(PRESETS_DIR, exist_ok=True)
 
 app = FastAPI(title="PleasingPodClipper API", version="1.0.0")
 
@@ -199,4 +212,130 @@ def get_render_status(job_id: str):
     if job_id not in RENDER_JOBS:
         raise HTTPException(status_code=404, detail="Job not found")
     return RENDER_JOBS[job_id]
+
+
+# ---------------------------------------------------------------------------
+# Thumbnail Generator Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _safe_preset_id(raw: str) -> str:
+    cleaned = "".join(c for c in raw.strip().lower().replace(" ", "_") if c.isalnum() or c in ("_", "-"))
+    return cleaned.strip("_-") or "custom_preset"
+
+
+class ThumbnailPreviewRequest(BaseModel):
+    config: Dict[str, Any] = {}
+    size: str = "square_1080"
+    show_safe_margins: bool = False
+    preview_scale: float = 0.6
+
+
+class ThumbnailExportRequest(BaseModel):
+    config: Dict[str, Any] = {}
+    sizes: Optional[List[str]] = None
+    format: Optional[str] = "png"
+    prefix: Optional[str] = None
+
+
+@app.get("/api/thumbnails/presets")
+def list_thumbnail_presets():
+    presets: List[Dict[str, Any]] = []
+    if os.path.isdir(PRESETS_DIR):
+        for fname in sorted(os.listdir(PRESETS_DIR)):
+            if not fname.endswith(".json"):
+                continue
+            full_path = os.path.join(PRESETS_DIR, fname)
+            try:
+                cfg = load_thumbnail_preset(full_path)
+                preset_id = os.path.splitext(fname)[0]
+                presets.append({
+                    "id": preset_id,
+                    "name": cfg.get("name", preset_id),
+                    "sizes": cfg.get("sizes", DEFAULT_THUMBNAIL_SIZES),
+                    "hero_style": cfg.get("hero", {}).get("style", "hero"),
+                })
+            except Exception:
+                continue
+    if not presets:
+        presets.append({
+            "id": DEFAULT_THUMBNAIL_CONFIG["id"],
+            "name": DEFAULT_THUMBNAIL_CONFIG["name"],
+            "sizes": DEFAULT_THUMBNAIL_SIZES,
+            "hero_style": "hero",
+        })
+    return presets
+
+
+@app.get("/api/thumbnails/presets/{preset_id}")
+def get_thumbnail_preset(preset_id: str):
+    safe_id = _safe_preset_id(preset_id)
+    path = os.path.join(PRESETS_DIR, f"{safe_id}.json")
+    if os.path.exists(path):
+        return load_thumbnail_preset(path)
+    if safe_id == DEFAULT_THUMBNAIL_CONFIG["id"]:
+        return deep_merge_thumbnail_config(DEFAULT_THUMBNAIL_CONFIG, None)
+    raise HTTPException(status_code=404, detail=f"Preset not found: {preset_id}")
+
+
+@app.post("/api/thumbnails/presets")
+def save_thumbnail_preset(preset: Dict[str, Any]):
+    import json
+    preset_id = _safe_preset_id(str(preset.get("id") or preset.get("name") or "custom_preset"))
+    merged = deep_merge_thumbnail_config(DEFAULT_THUMBNAIL_CONFIG, preset)
+    merged["id"] = preset_id
+    out_path = os.path.join(PRESETS_DIR, f"{preset_id}.json")
+    with open(out_path, "w", encoding="utf-8") as fh:
+        json.dump(merged, fh, indent=2, ensure_ascii=False)
+    return {"id": preset_id, "name": merged.get("name", preset_id), "config": merged}
+
+
+@app.post("/api/thumbnails/preview")
+def preview_thumbnail(req: ThumbnailPreviewRequest):
+    import io
+    from PIL import Image
+
+    try:
+        img = render_thumbnail(req.config, size=req.size, show_safe_margins=req.show_safe_margins)
+        scale = max(0.2, min(1.0, float(req.preview_scale or 0.6)))
+        if scale < 0.999:
+            new_w = max(120, int(round(img.width * scale)))
+            new_h = max(120, int(round(img.height * scale)))
+            img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, format="PNG")
+        return Response(content=buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Thumbnail preview failed: {exc}")
+
+
+@app.post("/api/thumbnails/export")
+def export_thumbnails(req: ThumbnailExportRequest):
+    try:
+        raw_prefix = req.prefix or req.config.get("id") or "agreeably"
+        unique_suffix = uuid.uuid4().hex[:6]
+        prefix = f"{_safe_preset_id(str(raw_prefix))}_{unique_suffix}"
+        sizes = req.sizes or req.config.get("sizes") or list(DEFAULT_THUMBNAIL_SIZES)
+        paths = generate_thumbnails(
+            req.config,
+            output_dir=THUMBNAILS_EXPORTS_DIR,
+            sizes=sizes,
+            fmt=req.format or "png",
+            prefix=prefix,
+        )
+        files = []
+        for p in paths:
+            fname = os.path.basename(p)
+            files.append({
+                "filename": fname,
+                "url": f"/exports/thumbnails/{fname}",
+                "size_bytes": os.path.getsize(p),
+            })
+        return {"status": "completed", "files": files}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Thumbnail export failed: {exc}")
 

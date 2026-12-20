@@ -1,4 +1,4 @@
-import { ProjectDraft, ProjectSummary, CaptionSegment } from './types';
+import { ProjectDraft, ProjectSummary, CaptionSegment, ThumbnailConfig, ThumbnailPresetSummary, ThumbnailExportResult } from './types';
 
 const API_BASE = '';
 
@@ -140,6 +140,63 @@ export async function startRender(project: ProjectDraft): Promise<RenderJob> {
 export async function getRenderStatus(jobId: string): Promise<RenderJob> {
   const res = await fetch(`${API_BASE}/api/render/${jobId}`);
   if (!res.ok) throw new Error('Failed to fetch render status');
+  return res.json();
+}
+
+export async function getThumbnailPresets(): Promise<ThumbnailPresetSummary[]> {
+  const res = await fetch(`${API_BASE}/api/thumbnails/presets`);
+  if (!res.ok) throw new Error('Failed to load thumbnail presets');
+  return res.json();
+}
+
+export async function getThumbnailPreset(id: string): Promise<ThumbnailConfig> {
+  const res = await fetch(`${API_BASE}/api/thumbnails/presets/${id}`);
+  if (!res.ok) throw new Error('Failed to load thumbnail preset');
+  return res.json();
+}
+
+export async function saveThumbnailPreset(config: ThumbnailConfig): Promise<{ id: string; name: string; config: ThumbnailConfig }> {
+  const res = await fetch(`${API_BASE}/api/thumbnails/presets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  });
+  if (!res.ok) throw new Error('Failed to save thumbnail preset');
+  return res.json();
+}
+
+export async function fetchThumbnailPreview(
+  config: ThumbnailConfig,
+  size: string,
+  showSafeMargins: boolean,
+  previewScale: number = 0.6
+): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/api/thumbnails/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      config,
+      size,
+      show_safe_margins: showSafeMargins,
+      preview_scale: previewScale,
+    }),
+  });
+  if (!res.ok) throw new Error('Failed to render thumbnail preview');
+  return res.blob();
+}
+
+export async function exportThumbnails(
+  config: ThumbnailConfig,
+  sizes: string[],
+  format: 'png' | 'jpg' | 'webp' = 'png',
+  prefix?: string
+): Promise<ThumbnailExportResult> {
+  const res = await fetch(`${API_BASE}/api/thumbnails/export`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config, sizes, format, prefix }),
+  });
+  if (!res.ok) throw new Error('Failed to export thumbnails');
   return res.json();
 }
 

@@ -90,6 +90,12 @@ Engineered for the [Agreeably Podcast](agreeablypodcast.com) and general content
 - Debounced background auto-save to local JSON files with live status indicator.
 - Drafts drawer to resume ongoing projects, duplicate projects to create alternate cuts from the same audio file, or remove completed work.
 
+### Episode Thumbnail Generator ("Agree to Disagree")
+- Dedicated thumbnail generator (`backend/thumbnail_generator.py`, `generate_thumbnails.py`) and **Thumbnails** mode inside the studio UI matching Agreeably's Option 2 style:
+  - Smooth orange-to-yellow gradient (`#FF8C00` → `#FFE600`) across `1080x1080`, `2048x2048`, and `1920x1080` with safe margins.
+  - Header (`AGREEABLY PRESENTS`), tilted/warped hero typography (`AGREE / TO / DISAGREE` or stacked wave repeat mode), flanking white megaphone icons, retro **Yeahhh Meter** dial badge (configurable score/angle and labels), tilted red-bordered stepped sticker badge, and configurable footer CTA.
+- Sample preset included at `presets/agree_to_disagree.json`.
+
 ---
 
 ## Keyboard Shortcuts
@@ -167,4 +173,24 @@ PYTHONPATH=. ./venv/bin/python tests/test_renderer.py
 
 # Run complete end-to-end API test and verify exported MP4 streams
 PYTHONPATH=. ./venv/bin/python tests/test_e2e_render.py
+
+# Test episode thumbnail generator, CLI, and API endpoints
+PYTHONPATH=. ./venv/bin/python tests/test_thumbnails.py
+```
+
+### Generate Episode Thumbnails (Single Command)
+
+Generate all three default sizes (`1080x1080`, `2048x2048`, `1920x1080`) into `data/exports/thumbnails/`:
+
+```bash
+./venv/bin/python generate_thumbnails.py presets/agree_to_disagree.json
+```
+
+Override text, sticker lines, Yeahhh Meter score/angle, or sizes on the fly:
+
+```bash
+./venv/bin/python generate_thumbnails.py presets/agree_to_disagree.json \
+  --sticker "LISTENER|HOT TAKES|EP. 42" \
+  --meter-score 25 \
+  --sizes square_1080,widescreen_1920
 ```

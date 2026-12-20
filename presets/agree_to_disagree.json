@@ -1,0 +1,203 @@
+{
+  "id": "agree_to_disagree",
+  "name": "Agree to Disagree — Listener Special",
+  "sizes": [
+    "square_1080",
+    "square_2048",
+    "widescreen_1920"
+  ],
+  "format": "png",
+  "quality": 95,
+  "safe_margin": 0.06,
+  "background": {
+    "color_left": "#ff930f",
+    "color_right": "#fff95b",
+    "angle": 0
+  },
+  "header": {
+    "enabled": true,
+    "text": "AGREEABLY PRESENTS",
+    "color": "#FFFFFF",
+    "font": "Arial Black",
+    "scale": 1,
+    "tracking": 0.03,
+    "y": 0.115,
+    "arc": 0.01,
+    "wave_amplitude": 0.013,
+    "wave_frequency": 1,
+    "wave_phase": 2.06,
+    "tilt_deg": -3,
+    "shear_x": 0,
+    "shadow_enabled": true,
+    "shadow_opacity": 0.16
+  },
+  "hero": {
+    "enabled": true,
+    "style": "hero",
+    "lines": [
+      "AGREE",
+      "TO",
+      "DISAGREE"
+    ],
+    "line_scales": [
+      0.88,
+      0.72,
+      1
+    ],
+    "line_offsets_x": [
+      0,
+      -0.015,
+      0
+    ],
+    "line_gap": 0.16,
+    "aspect_y": 1.1,
+    "color": "#FFFFFF",
+    "font": "Arial Black",
+    "scale": 0.96,
+    "tracking": -0.015,
+    "shear_x": 0.04,
+    "tilt_deg": 4,
+    "arc": 0,
+    "wave_amplitude": 0.013,
+    "wave_frequency": 1.25,
+    "wave_phase": 0.2,
+    "repeat_count": 5,
+    "y": 0.49,
+    "shadow_enabled": false,
+    "shadow_opacity": 0.18
+  },
+  "megaphones": {
+    "enabled": false,
+    "color": "#FFFFFF",
+    "outline_color": "#EE7B14",
+    "accent_color": "#E67212",
+    "shadow_enabled": true,
+    "shadow_opacity": 0.14,
+    "left": {
+      "enabled": true,
+      "x": 0.125,
+      "y": 0.332,
+      "scale": 0.165,
+      "angle": 18
+    },
+    "right": {
+      "enabled": true,
+      "x": 0.87,
+      "y": 0.405,
+      "scale": 0.172,
+      "angle": -22
+    }
+  },
+  "yeahhh_meter": {
+    "enabled": false,
+    "score": 60,
+    "needle_angle": null,
+    "left_label": "YES",
+    "right_label": "NO",
+    "caption_lines": [
+      "YEAHHH METER",
+      "APPROVED"
+    ],
+    "sticker_color": "#FBF3E0",
+    "border_color": "#2F2C27",
+    "text_color": "#22201D",
+    "needle_color": "#2A2825",
+    "segments": [
+      "#3E8E4C",
+      "#CFC42E",
+      "#F0A124",
+      "#D93A2B"
+    ],
+    "x": 0.258,
+    "y": 0.476,
+    "scale": 0.166,
+    "angle": 11,
+    "shadow_enabled": true,
+    "shadow_opacity": 0.22
+  },
+  "sticker": {
+    "enabled": false,
+    "lines": [
+      "LISTENER",
+      "HOT TAKES",
+      "YOUR OPINIONS"
+    ],
+    "fill_color": "#DD5226",
+    "border_color": "#FBF5E8",
+    "outer_border_color": "#C9431C",
+    "text_color": "#FFFFFF",
+    "font": "Arial Black",
+    "x": 0.715,
+    "y": 0.772,
+    "scale": 0.305,
+    "angle": 10.5,
+    "shadow_enabled": true,
+    "shadow_opacity": 0.24
+  },
+  "emojis": [],
+  "emoji_shadow_enabled": true,
+  "emoji_shadow_opacity": 0.18,
+  "footer": {
+    "enabled": true,
+    "text": "SEND YOUR TAKES • HELLO@AGREEABLYPODCAST.COM",
+    "color": "#FFFFFF",
+    "font": "Arial Black",
+    "scale": 1.55,
+    "tracking": 0.02,
+    "y": 0.935,
+    "arc": 0,
+    "wave_amplitude": 0.006,
+    "wave_frequency": 1.5,
+    "wave_phase": 0,
+    "tilt_deg": 0,
+    "shear_x": 0,
+    "shadow_enabled": true,
+    "shadow_opacity": 0.26
+  },
+  "layout_overrides": {
+    "widescreen": {
+      "header": {
+        "y": 0.095,
+        "scale": 0.94
+      },
+      "hero": {
+        "y": 0.485,
+        "scale": 0.92,
+        "line_gap": 0.13,
+        "line_scales": [
+          0.88,
+          0.7,
+          1
+        ]
+      },
+      "megaphones": {
+        "left": {
+          "x": 0.195,
+          "y": 0.335,
+          "scale": 0.178
+        },
+        "right": {
+          "x": 0.81,
+          "y": 0.405,
+          "scale": 0.182
+        }
+      },
+      "yeahhh_meter": {
+        "x": 0.352,
+        "y": 0.488,
+        "scale": 0.172,
+        "angle": 10
+      },
+      "sticker": {
+        "x": 0.655,
+        "y": 0.782,
+        "scale": 0.305,
+        "angle": 9.5
+      },
+      "footer": {
+        "y": 0.93,
+        "scale": 0.94
+      }
+    }
+  }
+}

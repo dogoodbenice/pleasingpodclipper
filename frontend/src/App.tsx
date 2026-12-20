@@ -8,7 +8,9 @@ import {
   Download,
   Keyboard,
   Undo2,
-  Redo2
+  Redo2,
+  Image as ImageIcon,
+  Film,
 } from 'lucide-react';
 import { ProjectDraft, VisualSettings, CaptionSegment, ClipRange, OverlayAsset } from './types';
 import { VideoCanvas } from './components/VideoCanvas';
@@ -18,6 +20,7 @@ import { StylePanel } from './components/StylePanel';
 import { DraftsModal } from './components/DraftsModal';
 import { ExportModal } from './components/ExportModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
+import { ThumbnailStudio } from './components/ThumbnailStudio';
 import { Tooltip } from './components/Tooltip';
 import { uploadAudio, transcribeRange, saveProject, getProject } from './api';
 
@@ -64,6 +67,7 @@ export const App: React.FC = () => {
   const [currentTime, setCurrentTime] = useState(0);
 
   // UI state
+  const [studioMode, setStudioMode] = useState<'clip' | 'thumbnails'>('clip');
   const [activeTab, setActiveTab] = useState<'transcript' | 'style'>('transcript');
   const [isDraftsModalOpen, setIsDraftsModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -464,32 +468,61 @@ export const App: React.FC = () => {
             </span>
           </div>
 
-          {/* Undo and Redo Controls */}
-          <div className="flex items-center space-x-1 pl-2 border-l border-slate-800">
-            <Tooltip title="Undo" description="Revert your last modification" shortcut="⌘Z" delay={1000}>
-              <button
-                onClick={handleUndo}
-                disabled={history.length === 0}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent transition-colors"
-                aria-label="Undo"
-              >
-                <Undo2 size={15} />
-              </button>
-            </Tooltip>
-            <Tooltip title="Redo" description="Restore previously undone modification" shortcut="⇧⌘Z" delay={1000}>
-              <button
-                onClick={handleRedo}
-                disabled={future.length === 0}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent transition-colors"
-                aria-label="Redo"
-              >
-                <Redo2 size={15} />
-              </button>
-            </Tooltip>
+          {/* Undo and Redo Controls (Clip Studio only) */}
+          {studioMode === 'clip' && (
+            <div className="flex items-center space-x-1 pl-2 border-l border-slate-800">
+              <Tooltip title="Undo" description="Revert your last modification" shortcut="⌘Z" delay={1000}>
+                <button
+                  onClick={handleUndo}
+                  disabled={history.length === 0}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent transition-colors"
+                  aria-label="Undo"
+                >
+                  <Undo2 size={15} />
+                </button>
+              </Tooltip>
+              <Tooltip title="Redo" description="Restore previously undone modification" shortcut="⇧⌘Z" delay={1000}>
+                <button
+                  onClick={handleRedo}
+                  disabled={future.length === 0}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent transition-colors"
+                  aria-label="Redo"
+                >
+                  <Redo2 size={15} />
+                </button>
+              </Tooltip>
+            </div>
+          )}
+
+          {/* Mode Switcher */}
+          <div className="flex items-center bg-slate-900/90 border border-slate-800 rounded-lg p-0.5 ml-2">
+            <button
+              onClick={() => setStudioMode('clip')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                studioMode === 'clip'
+                  ? 'bg-cyan-500/20 text-cyan-300 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Film size={13} />
+              <span>Clip Studio</span>
+            </button>
+            <button
+              onClick={() => setStudioMode('thumbnails')}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                studioMode === 'thumbnails'
+                  ? 'bg-amber-500/20 text-amber-300 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <ImageIcon size={13} />
+              <span>Thumbnails</span>
+            </button>
           </div>
         </div>
 
         {/* Header Right Actions */}
+        {studioMode === 'clip' ? (
         <div className="flex items-center space-x-3">
           <Tooltip title="Keyboard Shortcuts" description="View keyboard navigation and editing controls" shortcut="?" delay={1000}>
             <button
@@ -535,8 +568,17 @@ export const App: React.FC = () => {
             </button>
           </Tooltip>
         </div>
+        ) : (
+        <div className="text-xs text-slate-400 font-medium">
+          Agreeably Thumbnail Generator • Option 2
+        </div>
+        )}
       </header>
 
+      {studioMode === 'thumbnails' ? (
+        <ThumbnailStudio />
+      ) : (
+      <>
       {/* Main Studio Body: 2 Columns */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Column: Tabs for Transcript & Style (Reference Image 2) */}
@@ -645,6 +687,8 @@ export const App: React.FC = () => {
           isTranscribing={isTranscribing}
         />
       </div>
+      </>
+      )}
 
       {/* Saved Drafts Modal */}
       <DraftsModal
