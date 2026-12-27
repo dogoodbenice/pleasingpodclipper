@@ -235,6 +235,7 @@ class ThumbnailExportRequest(BaseModel):
     config: Dict[str, Any] = {}
     sizes: Optional[List[str]] = None
     format: Optional[str] = "png"
+    quality: Optional[int] = None
     prefix: Optional[str] = None
 
 
@@ -290,21 +291,37 @@ def save_thumbnail_preset(preset: Dict[str, Any]):
     return {"id": preset_id, "name": merged.get("name", preset_id), "config": merged}
 
 
+@app.delete("/api/thumbnails/presets/{preset_id}")
+def delete_thumbnail_preset(preset_id: str):
+    safe_id = _safe_preset_id(preset_id)
+    path = os.path.join(PRESETS_DIR, f"{safe_id}.json")
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail=f"Preset not found: {preset_id}")
+    os.remove(path)
+    return {"status": "deleted", "id": safe_id}
+
+
 @app.post("/api/thumbnails/preview")
 def preview_thumbnail(req: ThumbnailPreviewRequest):
     import io
-    from PIL import Image
 
     try:
-        img = render_thumbnail(req.config, size=req.size, show_safe_margins=req.show_safe_margins)
         scale = max(0.2, min(1.0, float(req.preview_scale or 0.6)))
-        if scale < 0.999:
-            new_w = max(120, int(round(img.width * scale)))
-            new_h = max(120, int(round(img.height * scale)))
-            img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        meta: Dict[str, Any] = {}
+        img = render_thumbnail(
+            req.config,
+            size=req.size,
+            show_safe_margins=req.show_safe_margins,
+            render_scale=scale,
+            meta_out=meta,
+        )
         buf = io.BytesIO()
         img.convert("RGB").save(buf, format="PNG")
-        return Response(content=buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Footer-Clamped": "1" if meta.get("footer_clamped") else "0",
+        }
+        return Response(content=buf.getvalue(), media_type="image/png", headers=headers)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -318,11 +335,14 @@ def export_thumbnails(req: ThumbnailExportRequest):
         unique_suffix = uuid.uuid4().hex[:6]
         prefix = f"{_safe_preset_id(str(raw_prefix))}_{unique_suffix}"
         sizes = req.sizes or req.config.get("sizes") or list(DEFAULT_THUMBNAIL_SIZES)
+        export_cfg = deep_merge_thumbnail_config(DEFAULT_THUMBNAIL_CONFIG, req.config)
+        if req.quality is not None:
+            export_cfg["quality"] = max(40, min(100, int(req.quality)))
         paths = generate_thumbnails(
-            req.config,
+            export_cfg,
             output_dir=THUMBNAILS_EXPORTS_DIR,
             sizes=sizes,
-            fmt=req.format or "png",
+            fmt=req.format or export_cfg.get("format") or "png",
             prefix=prefix,
         )
         files = []

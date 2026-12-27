@@ -200,6 +200,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "scale": 1.0,
         "tracking": 0.02,
         "y": 0.935,
+        "allow_wrap": False,
         "arc": 0.0,
         "wave_amplitude": 0.0,
         "wave_frequency": 1.5,
@@ -547,6 +548,23 @@ def _paste_centered(
 # ---------------------------------------------------------------------------
 
 
+def _wrap_text_two_lines(text: str) -> List[str]:
+    """Split text into two balanced lines near the midpoint word boundary."""
+    words = text.split()
+    if len(words) < 2:
+        return [text]
+    best_idx = 1
+    best_diff = 10**9
+    for i in range(1, len(words)):
+        l1 = " ".join(words[:i])
+        l2 = " ".join(words[i:])
+        diff = abs(len(l1) - len(l2))
+        if diff < best_diff:
+            best_diff = diff
+            best_idx = i
+    return [" ".join(words[:best_idx]), " ".join(words[best_idx:])]
+
+
 def _render_tracked_banner(
     text: str,
     target_max_w: float,
@@ -560,29 +578,49 @@ def _render_tracked_banner(
     wave_phase: float = 0.0,
     tilt_deg: float = 0.0,
     shear_x: float = 0.0,
-) -> Image.Image:
+    allow_wrap: bool = False,
+    return_meta: bool = False,
+) -> Image.Image | Tuple[Image.Image, bool]:
     ss = 2
     size = max(12, int(round(font_size * ss)))
     font = load_font(size, font_name)
     dummy = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
     tracking = size * tracking_ratio
-    tw, top, th = _measure_tracked_text(dummy, text, font, tracking)
-
     max_w_ss = target_max_w * ss
+
+    lines = [text]
+    tw, top, th = _measure_tracked_text(dummy, text, font, tracking)
+    was_clamped = False
+
+    if allow_wrap and tw > max_w_ss and " " in text.strip():
+        lines = _wrap_text_two_lines(text)
+        line_widths = [_measure_tracked_text(dummy, ln, font, tracking)[0] for ln in lines]
+        tw = max(line_widths) if line_widths else tw
+
     if tw > max_w_ss and tw > 0:
+        was_clamped = True
         scale = max_w_ss / tw
         size = max(10, int(round(size * scale)))
         font = load_font(size, font_name)
         tracking = size * tracking_ratio
-        tw, top, th = _measure_tracked_text(dummy, text, font, tracking)
+
+    line_metrics = [_measure_tracked_text(dummy, ln, font, tracking) for ln in lines]
+    max_line_w = max((m[0] for m in line_metrics), default=0.0)
+    line_gap = size * 0.22
+    total_h = sum(m[2] for m in line_metrics) + line_gap * max(0, len(lines) - 1)
 
     pad_x = int(size * 0.30)
     pad_y = int(size * 0.36)
-    cw = max(8, int(math.ceil(tw + pad_x * 2)))
-    ch = max(8, int(math.ceil(th + pad_y * 2)))
+    cw = max(8, int(math.ceil(max_line_w + pad_x * 2)))
+    ch = max(8, int(math.ceil(total_h + pad_y * 2)))
     canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    _draw_tracked_text(draw, pad_x, pad_y, text, font, color + (255,), tracking, baseline_shift=top)
+
+    curr_y = float(pad_y)
+    for ln, (ltw, ltop, lth) in zip(lines, line_metrics):
+        lx = (cw - ltw) / 2.0
+        _draw_tracked_text(draw, lx, curr_y, ln, font, color + (255,), tracking, baseline_shift=ltop)
+        curr_y += lth + line_gap
 
     if (
         abs(arc_ratio) > 1e-4
@@ -606,7 +644,10 @@ def _render_tracked_banner(
 
     out_w = max(1, canvas.width // ss)
     out_h = max(1, canvas.height // ss)
-    return canvas.resize((out_w, out_h), Image.Resampling.LANCZOS)
+    out = canvas.resize((out_w, out_h), Image.Resampling.LANCZOS)
+    if return_meta:
+        return out, was_clamped
+    return out
 
 
 def _render_hero_block(
@@ -1256,10 +1297,21 @@ def render_thumbnail(
     config: Dict[str, Any],
     size: str | Tuple[int, int] = "square_1080",
     show_safe_margins: bool = False,
+    render_scale: float = 1.0,
+    meta_out: Optional[Dict[str, Any]] = None,
 ) -> Image.Image:
-    """Render a single Agreeably thumbnail image at the requested size."""
-    width, height, _ = resolve_size(size)
-    cfg = _apply_layout_overrides(deep_merge(DEFAULT_CONFIG, config), width, height)
+    """Render a single Agreeably thumbnail image at the requested size.
+
+    When ``render_scale < 1.0`` (used for fast live previews), the canvas is
+    rendered directly at the scaled resolution using identical normalized layout
+    math rather than rendering full resolution and downscaling afterward.
+    """
+    base_w, base_h, _ = resolve_size(size)
+    cfg = _apply_layout_overrides(deep_merge(DEFAULT_CONFIG, config), base_w, base_h)
+    r_scale = max(0.2, min(1.0, float(render_scale or 1.0)))
+    width = max(120, int(round(base_w * r_scale)))
+    height = max(120, int(round(base_h * r_scale)))
+    is_wide = (base_w / max(1, base_h)) >= 1.35
 
     unit = min(width, height)
     safe_margin = max(0.0, min(0.2, float(cfg.get("safe_margin", 0.06))))
@@ -1390,22 +1442,25 @@ def render_thumbnail(
     for em in emoji_items:
         if not isinstance(em, dict) or not em.get("enabled", True):
             continue
+        em_eff = dict(em)
+        if is_wide and isinstance(em.get("widescreen"), dict):
+            em_eff.update(em["widescreen"])
         em_img = _draw_emoji(
-            emoji_text=str(em.get("emoji", "")),
-            target_size=unit * max(0.03, float(em.get("scale", 0.12))),
-            angle_deg=float(em.get("angle", 0.0)),
+            emoji_text=str(em_eff.get("emoji", "")),
+            target_size=unit * max(0.03, float(em_eff.get("scale", 0.12))),
+            angle_deg=float(em_eff.get("angle", 0.0)),
         )
         if em_img is None:
             continue
-        if "shadow_enabled" in em:
-            em_shadow = _shadow_strength(em, float(cfg.get("emoji_shadow_opacity", 0.18)))
+        if "shadow_enabled" in em_eff:
+            em_shadow = _shadow_strength(em_eff, float(cfg.get("emoji_shadow_opacity", 0.18)))
         else:
             em_shadow = default_emoji_shadow
         _paste_centered(
             canvas,
             em_img,
-            cx=width * float(em.get("x", 0.5)),
-            cy=height * float(em.get("y", 0.5)),
+            cx=width * float(em_eff.get("x", 0.5)),
+            cy=height * float(em_eff.get("y", 0.5)),
             shadow_opacity=em_shadow,
             shadow_offset=(0, max(3, int(round(unit * 0.006)))),
             shadow_blur=max(4.0, unit * 0.010),
@@ -1416,7 +1471,7 @@ def render_thumbnail(
     ftr = cfg["footer"]
     if ftr.get("enabled", True) and str(ftr.get("text", "")).strip():
         footer_text = str(ftr["text"]).upper()
-        footer_img = _render_tracked_banner(
+        footer_img, footer_clamped = _render_tracked_banner(
             text=footer_text,
             target_max_w=safe_w * 0.98,
             font_size=unit * 0.025 * float(ftr.get("scale", 1.0)),
@@ -1429,7 +1484,11 @@ def render_thumbnail(
             wave_phase=float(ftr.get("wave_phase", 0.0)),
             tilt_deg=float(ftr.get("tilt_deg", 0.0)),
             shear_x=float(ftr.get("shear_x", 0.0)),
+            allow_wrap=bool(ftr.get("allow_wrap", False)),
+            return_meta=True,
         )
+        if meta_out is not None:
+            meta_out["footer_clamped"] = footer_clamped
         _paste_centered(
             canvas,
             footer_img,

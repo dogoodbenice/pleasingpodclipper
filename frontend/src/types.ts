@@ -104,6 +104,12 @@ export interface EmojiOverlay {
   enabled: boolean;
   shadow_enabled?: boolean;
   shadow_opacity?: number;
+  widescreen?: {
+    x?: number;
+    y?: number;
+    scale?: number;
+    angle?: number;
+  };
 }
 
 export interface ThumbnailConfig {
@@ -213,6 +219,7 @@ export interface ThumbnailConfig {
     scale: number;
     tracking: number;
     y: number;
+    allow_wrap?: boolean;
     arc?: number;
     wave_amplitude?: number;
     wave_frequency?: number;

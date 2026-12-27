@@ -125,6 +125,65 @@ def test_wave_emoji_shadows_and_footer_scale():
     big_footer = deep_merge(base, {"footer": {"scale": 1.6}})
     assert img_base != render_thumbnail(big_footer, size=(540, 540)).tobytes()
 
+    # 5. Footer wrap & clamp metadata
+    meta_clamped = {}
+    render_thumbnail(
+        deep_merge(base, {"footer": {"scale": 2.0, "allow_wrap": False}}),
+        size=(540, 540),
+        meta_out=meta_clamped,
+    )
+    assert meta_clamped.get("footer_clamped") is True
+
+    wrapped_img = render_thumbnail(
+        deep_merge(base, {"footer": {"scale": 1.6, "allow_wrap": True}}),
+        size=(540, 540),
+    )
+    assert wrapped_img.tobytes() != render_thumbnail(
+        deep_merge(base, {"footer": {"scale": 1.6, "allow_wrap": False}}),
+        size=(540, 540),
+    ).tobytes()
+
+    # 6. Multi-codepoint ZWJ emoji smoke test & per-emoji widescreen override
+    zwj_base = deep_merge(
+        base,
+        {
+            "emojis": [
+                {
+                    "id": "zwj1",
+                    "emoji": "🤷‍♂️",
+                    "x": 0.2,
+                    "y": 0.25,
+                    "scale": 0.14,
+                    "angle": 0.0,
+                    "enabled": True,
+                }
+            ]
+        },
+    )
+    zwj_override = deep_merge(
+        zwj_base,
+        {
+            "emojis": [
+                {
+                    "id": "zwj1",
+                    "emoji": "🤷‍♂️",
+                    "x": 0.2,
+                    "y": 0.25,
+                    "scale": 0.14,
+                    "angle": 0.0,
+                    "enabled": True,
+                    "widescreen": {"x": 0.82, "y": 0.25},
+                }
+            ]
+        },
+    )
+    # Square ignores widescreen override
+    assert render_thumbnail(zwj_base, size=(540, 540)).tobytes() == render_thumbnail(zwj_override, size=(540, 540)).tobytes()
+    # Widescreen applies override
+    assert render_thumbnail(zwj_base, size="widescreen_1920", render_scale=0.3).tobytes() != render_thumbnail(
+        zwj_override, size="widescreen_1920", render_scale=0.3
+    ).tobytes()
+
 
 def test_preset_and_cli_generation(tmp_path: Path):
     preset_path = os.path.join(os.path.dirname(__file__), "..", "presets", "agree_to_disagree.json")
@@ -178,20 +237,39 @@ def test_api_thumbnail_endpoints():
 
     r_prev = client.post(
         "/api/thumbnails/preview",
-        json={"config": cfg, "size": "square_1080", "show_safe_margins": True, "preview_scale": 0.4},
+        json={"config": cfg, "size": "square_2048", "show_safe_margins": True, "preview_scale": 0.35},
     )
     assert r_prev.status_code == 200
     assert r_prev.headers["content-type"] == "image/png"
+    assert "x-footer-clamped" in {k.lower() for k in r_prev.headers.keys()}
     with Image.open(io.BytesIO(r_prev.content)) as im:
-        assert im.size == (432, 432)
+        assert im.size == (717, 717)
+
+    # Preset create / load / delete round-trip
+    temp_preset_id = "pytest_temp_preset_rt"
+    r_save = client.post(
+        "/api/thumbnails/presets",
+        json={**cfg, "id": temp_preset_id, "name": "Temp Round-Trip Preset"},
+    )
+    assert r_save.status_code == 200
+    assert r_save.json()["id"] == temp_preset_id
+
+    r_load = client.get(f"/api/thumbnails/presets/{temp_preset_id}")
+    assert r_load.status_code == 200
+    assert r_load.json()["name"] == "Temp Round-Trip Preset"
+
+    r_del = client.delete(f"/api/thumbnails/presets/{temp_preset_id}")
+    assert r_del.status_code == 200
+    assert client.get(f"/api/thumbnails/presets/{temp_preset_id}").status_code == 404
 
     r_exp = client.post(
         "/api/thumbnails/export",
-        json={"config": cfg, "sizes": ["square_1080"], "format": "png", "prefix": "pytest_thumb"},
+        json={"config": cfg, "sizes": ["square_1080"], "format": "jpg", "quality": 85, "prefix": "pytest_thumb"},
     )
     assert r_exp.status_code == 200
     files = r_exp.json()["files"]
     assert len(files) == 1
+    assert files[0]["filename"].endswith(".jpg")
     assert files[0]["url"].startswith("/exports/thumbnails/")
     # Clean up temporary exported test artifact
     export_path = os.path.join(os.path.dirname(__file__), "..", "data", "exports", "thumbnails", files[0]["filename"])

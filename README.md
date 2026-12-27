@@ -186,11 +186,32 @@ Generate all three default sizes (`1080x1080`, `2048x2048`, `1920x1080`) into `d
 ./venv/bin/python generate_thumbnails.py presets/agree_to_disagree.json
 ```
 
-Override text, sticker lines, Yeahhh Meter score/angle, or sizes on the fly:
+Override text, sticker lines, Yeahhh Meter score/angle, emojis, footer size, shadows, or sizes on the fly:
 
 ```bash
 ./venv/bin/python generate_thumbnails.py presets/agree_to_disagree.json \
   --sticker "LISTENER|HOT TAKES|EP. 42" \
   --meter-score 25 \
-  --sizes square_1080,widescreen_1920
+  --emoji "🔥:0.86:0.20:0.12:12" \
+  --footer-scale 1.25 \
+  --no-text-shadows \
+  --no-image-shadows \
+  --sizes square_1080,widescreen_1920 \
+  --format png \
+  --prefix ep42_hot_takes
 ```
+
+| Flag | Description |
+| --- | --- |
+| `--sizes` | Comma-separated sizes (`square_1080`, `square_2048`, `widescreen_1920`, or `WxH`) |
+| `--format` | Output format (`png`, `jpg`, `jpeg`, `webp`) |
+| `--prefix` | Output filename prefix |
+| `--header` / `--no-header` | Override or hide header text |
+| `--title` / `--hero-style` | Override hero lines (`|` separated) or switch `hero` / `stacked_wave` |
+| `--sticker` / `--no-sticker` | Override sticker lines (`|` separated) or hide sticker badge |
+| `--meter-score` / `--meter-angle` / `--no-meter` | Set Yeahhh Meter score (`0`=YES, `100`=NO), exact angle (`-85..+85°`), or hide |
+| `--emoji` | Repeatable emoji overlay (`EMOJI:x:y[:scale[:angle]]`) |
+| `--footer` / `--footer-scale` / `--no-footer` | Override footer text, size scale, or hide |
+| `--no-megaphones` | Hide flanking megaphone icons |
+| `--no-text-shadows` / `--no-image-shadows` | Disable drop shadows on text or on icons/badges/emojis |
+| `--color-left` / `--color-right` | Override background gradient hex colors |

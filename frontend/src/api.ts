@@ -165,12 +165,19 @@ export async function saveThumbnailPreset(config: ThumbnailConfig): Promise<{ id
   return res.json();
 }
 
+export async function deleteThumbnailPreset(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/thumbnails/presets/${id}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Failed to delete thumbnail preset');
+}
+
 export async function fetchThumbnailPreview(
   config: ThumbnailConfig,
   size: string,
   showSafeMargins: boolean,
   previewScale: number = 0.6
-): Promise<Blob> {
+): Promise<{ blob: Blob; footerClamped: boolean }> {
   const res = await fetch(`${API_BASE}/api/thumbnails/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -182,19 +189,23 @@ export async function fetchThumbnailPreview(
     }),
   });
   if (!res.ok) throw new Error('Failed to render thumbnail preview');
-  return res.blob();
+  return {
+    blob: await res.blob(),
+    footerClamped: res.headers.get('X-Footer-Clamped') === '1',
+  };
 }
 
 export async function exportThumbnails(
   config: ThumbnailConfig,
   sizes: string[],
   format: 'png' | 'jpg' | 'webp' = 'png',
-  prefix?: string
+  prefix?: string,
+  quality?: number
 ): Promise<ThumbnailExportResult> {
   const res = await fetch(`${API_BASE}/api/thumbnails/export`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ config, sizes, format, prefix }),
+    body: JSON.stringify({ config, sizes, format, prefix, quality }),
   });
   if (!res.ok) throw new Error('Failed to export thumbnails');
   return res.json();
